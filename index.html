@@ -1,0 +1,479 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiniMart - Online Shopping</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial;
+    background: #f4f6f9;
+    color: #222;
+}
+
+header {
+    background: #172554;
+    color: white;
+    padding: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+header h2 { margin: 0; }
+
+button {
+    background: #2563eb;
+    color: white;
+    border: 0;
+    padding: 10px 15px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin: 4px;
+}
+
+button:hover { background: #1d4ed8; }
+
+.container {
+    padding: 25px;
+    max-width: 1100px;
+    margin: auto;
+}
+
+.products {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
+    gap: 18px;
+}
+
+.card {
+    background: white;
+    padding: 18px;
+    border-radius: 12px;
+    text-align: center;
+    box-shadow: 0 2px 8px #ddd;
+}
+
+.emoji { font-size: 65px; }
+
+.price {
+    font-weight: bold;
+    color: #2563eb;
+}
+
+section {
+    background: white;
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 12px;
+}
+
+input, select {
+    padding: 10px;
+    margin: 5px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+}
+
+.hidden { display: none; }
+
+#message {
+    margin: 15px 0;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h2>🛍️ MiniMart</h2>
+    <div>
+        <button onclick="showCart()">
+            🛒 Cart (<span id="count">0</span>)
+        </button>
+        <button onclick="showLogin()">Login</button>
+    </div>
+</header>
+
+<div class="container">
+
+<h1>Welcome to MiniMart!</h1>
+<p>Discover products and enjoy shopping.</p>
+
+<p id="message">Connecting to MiniMart backend...</p>
+
+<div class="products" id="products"></div>
+
+<section id="cartSection" class="hidden">
+    <h2>Shopping Cart</h2>
+    <div id="cartItems"></div>
+    <h3 id="total">Total: ₹0</h3>
+    <button onclick="checkout()">Place Order</button>
+    <button onclick="closeCart()">Continue Shopping</button>
+</section>
+
+<section id="loginSection" class="hidden">
+    <h2>Login</h2>
+    <input id="username" placeholder="Enter username">
+
+    <select id="role">
+        <option value="user">User</option>
+        <option value="admin">Admin</option>
+    </select>
+
+    <button onclick="login()">Login</button>
+    <p id="loginMessage"></p>
+</section>
+
+<section id="adminSection" class="hidden">
+    <h2>Admin - Add Product</h2>
+
+    <input id="newName" placeholder="Product name">
+    <input id="newPrice" type="number" placeholder="Price">
+    <input id="newCategory" placeholder="Category">
+    <input id="newStock" type="number" placeholder="Stock">
+
+    <button onclick="addProduct()">Add Product</button>
+</section>
+
+<section id="ordersSection" class="hidden">
+    <h2>My Orders</h2>
+    <div id="orders"></div>
+</section>
+
+</div>
+
+<script>
+
+const API = "http://localhost:5000/api";
+
+let products = [];
+let cart = [];
+let currentRole = "guest";
+let currentUser = "";
+
+// Product emoji
+function getEmoji(name) {
+    const n = name.toLowerCase();
+
+    if (n.includes("headphone")) return "🎧";
+    if (n.includes("watch")) return "⌚";
+    if (n.includes("bag") || n.includes("backpack")) return "🎒";
+    if (n.includes("shoe") || n.includes("sneaker")) return "👟";
+    if (n.includes("camera")) return "📷";
+    if (n.includes("phone")) return "📱";
+    if (n.includes("speaker")) return "🔊";
+
+    return "🛍️";
+}
+
+// Load products from backend
+async function loadProducts() {
+    try {
+        const response = await fetch(`${API}/products`);
+
+        if (!response.ok) {
+            throw new Error("Could not load products");
+        }
+
+        products = await response.json();
+
+        displayProducts();
+
+        document.getElementById("message").innerText =
+            "Connected successfully! Products loaded from backend.";
+
+    } catch (error) {
+        document.getElementById("message").innerText =
+            "Backend connection failed. Please start the server.";
+
+        console.error(error);
+    }
+}
+
+// Display products
+function displayProducts() {
+    document.getElementById("products").innerHTML =
+        products.map(p => `
+        <div class="card">
+            <div class="emoji">${getEmoji(p.name)}</div>
+            <h3>${p.name}</h3>
+            <p class="price">₹${p.price}</p>
+            <p>Stock: ${p.stock ?? "Not specified"}</p>
+            <button onclick="addToCart(${p.id})">
+                Add to Cart
+            </button>
+        </div>
+        `).join("");
+}
+
+// Add to cart
+function addToCart(id) {
+    const product = products.find(p => p.id === id);
+
+    if (!product) return;
+
+    const item = cart.find(p => p.id === id);
+
+    if (item) {
+        item.qty++;
+    } else {
+        cart.push({
+            ...product,
+            qty: 1
+        });
+    }
+
+    updateCart();
+    alert("Product added to cart!");
+}
+
+// Update cart count
+function updateCart() {
+    document.getElementById("count").innerText =
+        cart.reduce((sum, p) => sum + p.qty, 0);
+}
+
+// Show cart
+function showCart() {
+    document.getElementById("cartSection")
+        .classList.remove("hidden");
+
+    document.getElementById("cartItems").innerHTML =
+        cart.length
+        ? cart.map(p => `
+            <p>
+                ${getEmoji(p.name)} ${p.name} × ${p.qty}
+                <button onclick="removeItem(${p.id})">
+                    Remove
+                </button>
+            </p>
+        `).join("")
+        : "Your cart is empty";
+
+    const total = cart.reduce(
+        (sum, p) => sum + p.price * p.qty, 0
+    );
+
+    document.getElementById("total").innerText =
+        "Total: ₹" + total;
+}
+
+// Remove item
+function removeItem(id) {
+    cart = cart.filter(p => p.id !== id);
+    updateCart();
+    showCart();
+}
+
+// Close cart
+function closeCart() {
+    document.getElementById("cartSection")
+        .classList.add("hidden");
+}
+
+// Checkout using backend
+async function checkout() {
+
+    if (cart.length === 0) {
+        alert("Your cart is empty!");
+        return;
+    }
+
+    if (!currentUser) {
+        alert("Please login before placing an order.");
+        showLogin();
+        return;
+    }
+
+    const total = cart.reduce(
+        (sum, p) => sum + p.price * p.qty, 0
+    );
+
+    const orderData = {
+        customerName: currentUser,
+
+        items: cart.map(p => ({
+            productId: p.id,
+            name: p.name,
+            price: p.price,
+            quantity: p.qty
+        })),
+
+        total: total
+    };
+
+    try {
+        const response = await fetch(`${API}/orders`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(orderData)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        cart = [];
+        updateCart();
+        closeCart();
+
+        alert(
+            "Order placed successfully! Order ID: " +
+            result.order.id
+        );
+
+        showOrders();
+
+    } catch (error) {
+        alert("Checkout failed: " + error.message);
+    }
+}
+
+// Login (prototype only, not secure authentication)
+function showLogin() {
+    document.getElementById("loginSection")
+        .classList.toggle("hidden");
+}
+
+function login() {
+    const name =
+        document.getElementById("username").value.trim();
+
+    if (!name) {
+        alert("Enter your username");
+        return;
+    }
+
+    currentUser = name;
+
+    currentRole =
+        document.getElementById("role").value;
+
+    document.getElementById("loginMessage").innerText =
+        "Welcome " + name + "! Logged in as " + currentRole;
+
+    document.getElementById("loginSection")
+        .classList.add("hidden");
+
+    if (currentRole === "admin") {
+        document.getElementById("adminSection")
+            .classList.remove("hidden");
+    }
+
+    showOrders();
+}
+
+// Add product using backend
+async function addProduct() {
+
+    if (currentRole !== "admin") {
+        alert("Admin access required!");
+        return;
+    }
+
+    const name =
+        document.getElementById("newName").value.trim();
+
+    const price =
+        Number(document.getElementById("newPrice").value);
+
+    const category =
+        document.getElementById("newCategory").value.trim();
+
+    const stock =
+        Number(document.getElementById("newStock").value);
+
+    if (!name || !category || price <= 0 || stock < 0 ||
+        document.getElementById("newStock").value === "") {
+        alert("Enter valid product details");
+        return;
+    }
+
+    try {
+        const response = await fetch(`${API}/products`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                name,
+                price,
+                category,
+                stock
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        alert("Product added successfully!");
+
+        document.getElementById("newName").value = "";
+        document.getElementById("newPrice").value = "";
+        document.getElementById("newCategory").value = "";
+        document.getElementById("newStock").value = "";
+
+        await loadProducts();
+
+    } catch (error) {
+        alert("Could not add product: " + error.message);
+    }
+}
+
+// Load orders from backend
+async function showOrders() {
+
+    document.getElementById("ordersSection")
+        .classList.remove("hidden");
+
+    try {
+        const response = await fetch(`${API}/orders`);
+
+        if (!response.ok) {
+            throw new Error("Could not load orders");
+        }
+
+        const orders = await response.json();
+
+        const myOrders = orders.filter(
+            o => o.customerName === currentUser
+        );
+
+        document.getElementById("orders").innerHTML =
+            myOrders.length
+            ? myOrders.map(o => `
+                <p>
+                    Order #${o.id}
+                    | ₹${o.total}
+                    | Status: <strong>${o.status}</strong>
+                </p>
+            `).join("")
+            : "No orders yet.";
+
+    } catch (error) {
+        document.getElementById("orders").innerText =
+            "Unable to load orders.";
+    }
+}
+
+// Initial loading
+loadProducts();
+
+</script>
+
+</body>
+</html>
